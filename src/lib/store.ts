@@ -1,0 +1,193 @@
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+import { DEFAULT_SELECTION, DEVICES, type Device } from "../data/devices";
+import type { LoadMode } from "./url";
+
+export type View = "devices" | "compare" | "breakpoints";
+export type CompareMode = "side" | "overlay" | "difference" | "swipe";
+
+export interface OverflowReport {
+  page: boolean;
+  scrollWidth: number;
+  viewport: number;
+  items: { selector: string; overflowBy: number; width: number }[];
+  total: number;
+}
+export interface FrameReport {
+  overflow?: OverflowReport;
+  meta?: { title: string; viewport: string | null; href: string };
+  breakpoints?: { kind: "min" | "max"; px: number; count: number }[];
+  ready?: boolean;
+}
+
+export interface Shot {
+  id: string;
+  label: string;
+  url: string;
+  width: number;
+  height: number;
+  dpr: number;
+  method: "browser" | "tab";
+  blob: Blob;
+  objectUrl: string;
+  createdAt: number;
+}
+
+interface State {
+  // persisted
+  url: string;
+  history: string[];
+  view: View;
+  loadMode: LoadMode;
+  selected: string[];
+  customDevices: Device[];
+  rotated: Record<string, boolean>;
+  zoom: "fit" | number;
+  layout: "row" | "wrap";
+  showFrames: boolean;
+  syncScroll: boolean;
+  syncNav: boolean;
+  dark: boolean;
+  compare: { urlB: string; deviceId: string; mode: CompareMode; opacity: number; swipe: number };
+  bp: { presetId: string; custom: number[]; width: number; height: number };
+  shotOptions: { fullPage: boolean; dpr: "device" | 1 | 2; delay: number };
+  // session
+  server: { checked: boolean; proxy: boolean; screenshot: boolean };
+  reloadKey: number;
+  reports: Record<string, FrameReport>;
+  highlighted: Record<string, boolean>;
+  shots: Shot[];
+  shotsOpen: boolean;
+  reportOpen: boolean;
+  libraryOpen: boolean;
+  toast: { id: number; text: string; tone?: "error" } | null;
+}
+
+interface Actions {
+  set: (p: Partial<State>) => void;
+  navigate: (url: string) => void;
+  reload: () => void;
+  toggleDevice: (id: string) => void;
+  removeDevice: (id: string) => void;
+  moveDevice: (id: string, dir: -1 | 1) => void;
+  addCustom: (d: Omit<Device, "id" | "category">, select?: boolean) => string;
+  deleteCustom: (id: string) => void;
+  rotate: (id: string) => void;
+  report: (key: string, patch: FrameReport) => void;
+  addShot: (s: Omit<Shot, "id" | "objectUrl" | "createdAt">) => void;
+  removeShot: (id: string) => void;
+  clearShots: () => void;
+  notify: (text: string, tone?: "error") => void;
+}
+
+export const useStore = create<State & Actions>()(
+  persist(
+    (set, get) => ({
+      url: "",
+      history: [],
+      view: "devices",
+      loadMode: "auto",
+      selected: DEFAULT_SELECTION,
+      customDevices: [],
+      rotated: {},
+      zoom: "fit",
+      layout: "row",
+      showFrames: true,
+      syncScroll: true,
+      syncNav: true,
+      dark: false,
+      compare: { urlB: "", deviceId: "iphone-16", mode: "side", opacity: 0.5, swipe: 50 },
+      bp: { presetId: "tailwind", custom: [], width: 768, height: 900 },
+      shotOptions: { fullPage: false, dpr: "device", delay: 300 },
+      server: { checked: false, proxy: false, screenshot: false },
+      reloadKey: 0,
+      reports: {},
+      highlighted: {},
+      shots: [],
+      shotsOpen: false,
+      reportOpen: false,
+      libraryOpen: false,
+      toast: null,
+
+      set: (p) => set(p),
+      navigate: (url) =>
+        set((s) => ({
+          url,
+          reports: {},
+          highlighted: {},
+          history: url ? [url, ...s.history.filter((h) => h !== url)].slice(0, 12) : s.history,
+        })),
+      reload: () => set((s) => ({ reloadKey: s.reloadKey + 1, reports: {}, highlighted: {} })),
+      toggleDevice: (id) => set((s) => ({ selected: s.selected.includes(id) ? s.selected.filter((x) => x !== id) : [...s.selected, id] })),
+      removeDevice: (id) => set((s) => ({ selected: s.selected.filter((x) => x !== id) })),
+      moveDevice: (id, dir) =>
+        set((s) => {
+          const list = [...s.selected];
+          const i = list.indexOf(id);
+          const j = i + dir;
+          if (i < 0 || j < 0 || j >= list.length) return {};
+          [list[i], list[j]] = [list[j], list[i]];
+          return { selected: list };
+        }),
+      addCustom: (d, select = true) => {
+        const existing = get().customDevices.find((c) => c.width === d.width && c.height === d.height && c.dpr === d.dpr && c.mobile === d.mobile);
+        if (existing) {
+          if (select && !get().selected.includes(existing.id)) set((s) => ({ selected: [...s.selected, existing.id] }));
+          return existing.id;
+        }
+        const id = `custom-${d.width}x${d.height}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+        set((s) => ({
+          customDevices: [...s.customDevices, { ...d, id, category: "custom" }],
+          selected: select ? [...s.selected, id] : s.selected,
+        }));
+        return id;
+      },
+      deleteCustom: (id) => set((s) => ({ customDevices: s.customDevices.filter((c) => c.id !== id), selected: s.selected.filter((x) => x !== id) })),
+      rotate: (id) => set((s) => ({ rotated: { ...s.rotated, [id]: !s.rotated[id] } })),
+      report: (key, patch) => set((s) => ({ reports: { ...s.reports, [key]: { ...s.reports[key], ...patch } } })),
+      addShot: (shot) =>
+        set((s) => ({
+          shots: [{ ...shot, id: Math.random().toString(36).slice(2), objectUrl: URL.createObjectURL(shot.blob), createdAt: Date.now() }, ...s.shots],
+        })),
+      removeShot: (id) =>
+        set((s) => {
+          const shot = s.shots.find((x) => x.id === id);
+          if (shot) URL.revokeObjectURL(shot.objectUrl);
+          return { shots: s.shots.filter((x) => x.id !== id) };
+        }),
+      clearShots: () => {
+        get().shots.forEach((s) => URL.revokeObjectURL(s.objectUrl));
+        set({ shots: [] });
+      },
+      notify: (text, tone) => {
+        const id = Date.now();
+        set({ toast: { id, text, tone } });
+        setTimeout(() => {
+          if (get().toast?.id === id) set({ toast: null });
+        }, 3200);
+      },
+    }),
+    {
+      name: "viewport-lab",
+      partialize: (s) => ({
+        url: s.url, history: s.history, view: s.view, loadMode: s.loadMode, selected: s.selected, customDevices: s.customDevices,
+        rotated: s.rotated, zoom: s.zoom, layout: s.layout, showFrames: s.showFrames, syncScroll: s.syncScroll, syncNav: s.syncNav,
+        dark: s.dark, compare: s.compare, bp: s.bp, shotOptions: s.shotOptions,
+      }),
+    },
+  ),
+);
+
+export function allDevices(custom: Device[]) {
+  return [...DEVICES, ...custom];
+}
+
+export function useDevice(id: string) {
+  const custom = useStore((s) => s.customDevices);
+  return allDevices(custom).find((d) => d.id === id);
+}
+
+/** Apply rotation: returns the device with width/height swapped when rotated. */
+export function oriented(d: Device, rotated?: boolean): Device {
+  return rotated ? { ...d, width: d.height, height: d.width } : d;
+}

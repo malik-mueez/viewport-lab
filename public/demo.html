@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Fernhill Roasters — demo page</title>
+<!-- Lets Viewport Lab sync scroll and run checks in Direct mode -->
+<script src="/__rdt/inject.js"></script>
+<style>
+  :root { --ink:#1f1a17; --paper:#fbf8f3; --leaf:#2f6b4f; --line:#e6dfd4; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 Georgia, "Times New Roman", serif; color:var(--ink); background:var(--paper); }
+  a { color: var(--leaf); }
+  header { display:flex; align-items:center; justify-content:space-between; padding:16px 20px; border-bottom:1px solid var(--line); }
+  .logo { font-weight:700; font-size:20px; letter-spacing:-.02em; }
+  nav { display:none; gap:24px; font-family: system-ui, sans-serif; font-size:15px; }
+  .menu { font-family: system-ui, sans-serif; border:1px solid var(--ink); background:none; padding:6px 12px; border-radius:999px; }
+  .hero { padding:48px 20px; }
+  .hero h1 { font-size: clamp(36px, 9vw, 88px); line-height:1; margin:0 0 16px; letter-spacing:-.03em; font-weight:700; }
+  .hero p { max-width: 52ch; font-size:18px; margin:0 0 24px; }
+  .btn { display:inline-block; background:var(--leaf); color:#fff; padding:12px 20px; border-radius:999px; text-decoration:none; font-family:system-ui, sans-serif; }
+  .grid { display:grid; grid-template-columns:1fr; gap:16px; padding:0 20px 48px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:20px; }
+  .card h3 { margin:0 0 6px; }
+  .swatch { height:120px; border-radius:10px; margin-bottom:14px; }
+  /* Intentional bug: a fixed-width table that spills past phone screens */
+  .prices { padding:0 20px 48px; }
+  .prices table { width: 460px; border-collapse: collapse; font-family: system-ui, sans-serif; font-size:14px; }
+  .prices td, .prices th { border-bottom:1px solid var(--line); padding:10px 8px; text-align:left; }
+  footer { padding:32px 20px; border-top:1px solid var(--line); font-family:system-ui, sans-serif; font-size:14px; }
+  .long { margin-top: 40vh; }
+
+  @media (min-width: 600px) {
+    .grid { grid-template-columns: repeat(2, 1fr); }
+    .hero { padding: 72px 32px; }
+  }
+  @media (min-width: 960px) {
+    nav { display:flex; }
+    .menu { display:none; }
+    .grid { grid-template-columns: repeat(3, 1fr); padding: 0 32px 64px; }
+    header { padding: 20px 32px; }
+  }
+  @media (min-width: 1400px) {
+    .hero h1 { max-width: 14ch; }
+  }
+</style>
+</head>
+<body>
+  <header>
+    <span class="logo">Fernhill</span>
+    <nav><a href="#beans">Beans</a><a href="#prices">Prices</a><a href="/demo.html?page=visit">Visit us</a></nav>
+    <button class="menu">Menu</button>
+  </header>
+  <section class="hero">
+    <h1>Small-batch coffee, roasted every Tuesday.</h1>
+    <p>We buy directly from six farms in Ethiopia and Colombia, roast in twelve-kilo batches, and ship within two days of roasting.</p>
+    <a class="btn" href="/demo.html?page=shop">Shop beans</a>
+  </section>
+  <section class="grid" id="beans">
+    <article class="card"><div class="swatch" style="background:#c98a4b"></div><h3>Yirgacheffe</h3><p>Bright and floral, with notes of bergamot and peach.</p></article>
+    <article class="card"><div class="swatch" style="background:#7a4a2a"></div><h3>Huila</h3><p>Round and sweet: caramel, red apple and cocoa.</p></article>
+    <article class="card"><div class="swatch" style="background:#3e2618"></div><h3>House espresso</h3><p>Dense and chocolatey. Holds up to milk.</p></article>
+  </section>
+  <section class="prices" id="prices">
+    <h2>Prices</h2>
+    <table>
+      <tr><th>Coffee</th><th>250 g</th><th>500 g</th><th>1 kg</th><th>Subscription</th></tr>
+      <tr><td>Yirgacheffe</td><td>Rs 2,400</td><td>Rs 4,500</td><td>Rs 8,600</td><td>−10%</td></tr>
+      <tr><td>Huila</td><td>Rs 2,100</td><td>Rs 3,900</td><td>Rs 7,400</td><td>−10%</td></tr>
+    </table>
+  </section>
+  <footer><p class="long">Fernhill Roasters, Lahore. This page is a demo for Viewport Lab — the price table overflows on phones on purpose.</p></footer>
+</body>
+</html>
