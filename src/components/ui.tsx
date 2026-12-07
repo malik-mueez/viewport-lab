@@ -41,7 +41,9 @@ export function IconButton({ icon, label, active, className = "", ...props }: Bu
       aria-pressed={active}
       className={`inline-flex size-8 shrink-0 items-center justify-center rounded-md text-slate-600 transition hover:bg-slate-900/[0.06] hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none disabled:opacity-40 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white ${active ? "bg-accent-soft text-accent dark:bg-accent/20 dark:text-white" : ""} ${className}`}
       {...props}
-    />
+    >
+      <Icon name={icon} />
+    </button>
   );
 }
 IconButton.displayName = "IconButton";
