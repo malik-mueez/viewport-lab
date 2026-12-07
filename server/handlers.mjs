@@ -75,6 +75,22 @@ const DROP_REQ = new Set(["host", "cookie", "origin", "referer", "connection", "
 const DROP_RES = new Set(["set-cookie", "content-type", "content-length", "content-encoding", "transfer-encoding", "connection", "keep-alive", "location", "content-security-policy", "content-security-policy-report-only", "x-frame-options", "strict-transport-security", "cache-control", "access-control-allow-origin", "cross-origin-opener-policy", "cross-origin-embedder-policy", "cross-origin-resource-policy"]);
 const isHttp = (u) => /^https?:\/\//i.test(u || "");
 
+// ── Which sites the proxy may open ─────────────────────────
+// On a public host (Vercel) the proxy would otherwise fetch any URL for anyone. RDT_ALLOWED_HOSTS
+// is a comma list: "sunhub.com, *.sunhub.com" ("*.x" also matches x itself); "*" allows any public
+// site. Locally (npm run dev / npm start on 127.0.0.1) everything is allowed unless it is set.
+const PUBLIC = !!process.env.VERCEL;
+const DEFAULT_ALLOWED = PUBLIC ? "sunhub.com, *.sunhub.com" : "*";
+const allowed = (process.env.RDT_ALLOWED_HOSTS || DEFAULT_ALLOWED).split(",").map((h) => h.trim().toLowerCase()).filter(Boolean);
+const PRIVATE_HOST = /^(localhost|.*\.localhost|.*\.local|.*\.internal|0\.0\.0\.0|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+|\[.*\])$/i;
+function blockedReason(target) {
+  let host;
+  try { host = new URL(target).hostname.toLowerCase(); } catch { return "Not a valid address."; }
+  if (PUBLIC && PRIVATE_HOST.test(host)) return "Private and local addresses can't be opened from the hosted tool. Run it locally (npm run dev) for those.";
+  const ok = allowed.some((a) => a === "*" || a === host || (a.startsWith("*.") && (host === a.slice(2) || host.endsWith(a.slice(1)))));
+  return ok ? null : `${host} isn't on this tool's allowed list. Add it to RDT_ALLOWED_HOSTS in the hosting settings (now: ${allowed.join(", ")}).`;
+}
+
 function rewriteCss(css, base, origin, ctx) {
   css = css.replace(/@import\s+(?:url\(\s*)?(['"]?)([^'")\s;]+)\1\s*\)?/gi, (_, _q, ref) => `@import url("${proxied(origin, absolutize(ref, base), ctx)}")`);
   css = css.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, (m, _q, ref) => {
@@ -138,6 +154,8 @@ async function handleProxy(req, res, url) {
 
 async function proxyTo(req, res, target, ctx, page) {
   if (!isHttp(target)) return send(res, 400, errorPage("That address can't be loaded", target || "(empty)"), { "content-type": "text/html" });
+  const blocked = blockedReason(target);
+  if (blocked) return send(res, 403, errorPage("This site isn't allowed", blocked), { "content-type": "text/html; charset=utf-8" });
   const origin = toolOrigin(req);
   const site = new URL(target).origin;
   const prefix = jarPrefix(ctx.dev, site);
@@ -184,6 +202,8 @@ const clampInt = (v, min, max, d) => { const n = parseInt(v ?? "", 10); return N
 async function handleScreenshot(req, res, url) {
   const target = url.searchParams.get("url");
   if (!isHttp(target)) return json(res, 400, { error: "A full http(s) URL is required." });
+  const blocked = blockedReason(target);
+  if (blocked) return json(res, 403, { error: blocked });
   let browser;
   try {
     browser = await getBrowser();
