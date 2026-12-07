@@ -3,7 +3,6 @@ import { persist } from "zustand/middleware";
 import { DEFAULT_SELECTION, DEVICES, type Device } from "../data/devices";
 import type { LoadMode } from "./url";
 
-export type PageTheme = "auto" | "light" | "dark";
 
 export type View = "devices" | "compare" | "breakpoints";
 export type CompareMode = "side" | "overlay" | "difference" | "swipe";
@@ -50,8 +49,6 @@ interface State {
   syncScroll: boolean;
   syncNav: boolean;
   dark: boolean;
-  /** Color scheme the previewed pages see (prefers-color-scheme) */
-  pageTheme: PageTheme;
   compare: { urlB: string; deviceId: string; mode: CompareMode; opacity: number; swipe: number };
   bp: { presetId: string; custom: number[]; width: number; height: number };
   shotOptions: { fullPage: boolean; dpr: "device" | 1 | 2; delay: number };
@@ -97,10 +94,9 @@ export const useStore = create<State & Actions>()(
       zoom: "fit",
       layout: "row",
       showFrames: true,
-      syncScroll: true,
+      syncScroll: false,
       syncNav: true,
       dark: false,
-      pageTheme: "auto",
       compare: { urlB: "", deviceId: "iphone-16", mode: "side", opacity: 0.5, swipe: 50 },
       bp: { presetId: "tailwind", custom: [], width: 768, height: 900 },
       shotOptions: { fullPage: false, dpr: "device", delay: 300 },
@@ -174,10 +170,13 @@ export const useStore = create<State & Actions>()(
     }),
     {
       name: "viewport-lab",
+      // v1: Sync scroll is off by default; reset the old saved "on" once.
+      version: 1,
+      migrate: (saved, version) => (version < 1 ? { ...(saved as object), syncScroll: false } : saved) as State & Actions,
       partialize: (s) => ({
         url: s.url, history: s.history, view: s.view, loadMode: s.loadMode, selected: s.selected, customDevices: s.customDevices,
         rotated: s.rotated, zoom: s.zoom, layout: s.layout, showFrames: s.showFrames, syncScroll: s.syncScroll, syncNav: s.syncNav,
-        dark: s.dark, pageTheme: s.pageTheme, compare: s.compare, bp: s.bp, shotOptions: s.shotOptions,
+        dark: s.dark, compare: s.compare, bp: s.bp, shotOptions: s.shotOptions,
       }),
     },
   ),

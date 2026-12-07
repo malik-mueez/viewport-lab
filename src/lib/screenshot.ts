@@ -11,7 +11,6 @@ export async function browserShot(url: string, d: Device, opts: { fullPage: bool
     mobile: d.mobile ? "1" : "0",
     full: opts.fullPage ? "1" : "0",
     delay: String(opts.delay),
-    scheme: useStore.getState().pageTheme,
   });
   const r = await fetch(`/__rdt/screenshot?${q}`);
   if (!r.ok) {
