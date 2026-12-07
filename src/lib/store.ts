@@ -15,6 +15,15 @@ export interface OverflowReport {
   items: { selector: string; overflowBy: number; width: number }[];
   total: number;
 }
+export interface Project {
+  id: string;
+  name: string;
+  url: string;
+  urlB: string;
+  selected: string[];
+  view: View;
+  pages: string;
+}
 export interface FrameReport {
   overflow?: OverflowReport;
   meta?: { title: string; viewport: string | null; href: string };
@@ -52,6 +61,7 @@ interface State {
   syncScroll: boolean;
   syncNav: boolean;
   dark: boolean;
+  projects: Project[];
   compare: {
     urlB: string;
     deviceId: string;
@@ -110,6 +120,7 @@ export const useStore = create<State & Actions>()(
       syncScroll: false,
       syncNav: true,
       dark: false,
+      projects: [],
       compare: { urlB: "", deviceId: "iphone-16", mode: "side", opacity: 0.5, swipe: 50, scope: "all", samePath: true },
       bp: { presetId: "tailwind", custom: [], width: 768, height: 900 },
       shotOptions: { fullPage: false, dpr: "device", delay: 300 },
@@ -189,7 +200,7 @@ export const useStore = create<State & Actions>()(
       partialize: (s) => ({
         url: s.url, history: s.history, view: s.view, loadMode: s.loadMode, selected: s.selected, customDevices: s.customDevices,
         rotated: s.rotated, zoom: s.zoom, layout: s.layout, showFrames: s.showFrames, syncScroll: s.syncScroll, syncNav: s.syncNav,
-        dark: s.dark, compare: s.compare, bp: s.bp, shotOptions: s.shotOptions,
+        dark: s.dark, projects: s.projects, compare: s.compare, bp: s.bp, shotOptions: s.shotOptions,
       }),
     },
   ),

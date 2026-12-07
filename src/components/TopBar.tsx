@@ -4,6 +4,40 @@ import { useStore, type View } from "../lib/store";
 import { normalizeUrl, resolveMode, type LoadMode } from "../lib/url";
 import { Icon, IconButton, inputClass, Segmented, Switch } from "./ui";
 
+/** Save the current URL, staging URL, devices, view and page list under a name; load it back. */
+function Projects() {
+  const projects = useStore((s) => s.projects);
+  const { set, navigate, notify } = useStore.getState();
+  const onPick = (v: string) => {
+    const st = useStore.getState();
+    if (v === "save") {
+      const name = prompt("Project name", new URL(st.url || "https://site").hostname)?.trim();
+      if (!name) return;
+      const p = { id: Math.random().toString(36).slice(2), name, url: st.url, urlB: st.compare.urlB, selected: st.selected, view: st.view, pages: localStorage.getItem("rdt-pages") || "/" };
+      set({ projects: [...st.projects.filter((x) => x.name !== name), p] });
+      notify(`Saved “${name}”`);
+    } else if (v.startsWith("del:")) {
+      const p = st.projects.find((x) => x.id === v.slice(4));
+      if (p && confirm(`Delete project “${p.name}”?`)) set({ projects: st.projects.filter((x) => x.id !== p.id) });
+    } else {
+      const p = st.projects.find((x) => x.id === v);
+      if (!p) return;
+      localStorage.setItem("rdt-pages", p.pages);
+      set({ selected: p.selected, view: p.view, compare: { ...st.compare, urlB: p.urlB } });
+      if (p.url) navigate(p.url);
+      notify(`Opened “${p.name}”`);
+    }
+  };
+  return (
+    <select className={`${inputClass} h-8 max-w-36 text-xs`} value="" onChange={(e) => onPick(e.target.value)} aria-label="Projects" title="Saved projects">
+      <option value="">Projects{projects.length ? ` (${projects.length})` : ""}</option>
+      {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+      <option value="save">+ Save current…</option>
+      {projects.length > 0 && <optgroup label="Delete">{projects.map((p) => <option key={p.id} value={`del:${p.id}`}>Delete {p.name}</option>)}</optgroup>}
+    </select>
+  );
+}
+
 export function TopBar() {
   const url = useStore((s) => s.url);
   const history = useStore((s) => s.history);
@@ -104,6 +138,7 @@ export function TopBar() {
       />
 
       <div className="flex items-center gap-3">
+        <Projects />
         <Switch checked={syncScroll} onChange={(v) => set({ syncScroll: v })} label="Sync scroll" />
         <Switch checked={syncNav} onChange={(v) => set({ syncNav: v })} label="Sync clicks" hint="Clicking a link in one screen opens it in all screens" />
       </div>
