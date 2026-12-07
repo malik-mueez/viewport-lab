@@ -37,6 +37,11 @@ export function startBus() {
     switch (d.type) {
       case "ready":
         st.report(info.key, { ready: true });
+        // Compare frames send a text snapshot (and resend it when the page changes).
+        if (info.key.startsWith("cmp:")) (e.source as Window).postMessage({ __rdt: true, type: "wantSnapshot" }, "*");
+        break;
+      case "snapshot":
+        st.report(info.key, { snapshot: { items: d.items, height: d.height, title: d.title } });
         break;
       case "scroll":
         if (st.syncScroll) broadcast({ type: "setScroll", ratio: d.ratio }, e.source as Window);

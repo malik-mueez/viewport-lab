@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import type { Snapshot } from "./diff";
 import { DEFAULT_SELECTION, DEVICES, type Device } from "../data/devices";
 import type { LoadMode } from "./url";
 
@@ -19,6 +20,8 @@ export interface FrameReport {
   meta?: { title: string; viewport: string | null; href: string };
   breakpoints?: { kind: "min" | "max"; px: number; count: number }[];
   ready?: boolean;
+  /** Compare frames only: visible text, to list differences between A and B */
+  snapshot?: Snapshot;
 }
 
 export interface Shot {

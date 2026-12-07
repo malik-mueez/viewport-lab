@@ -286,6 +286,42 @@ function inspector() {
     };
   });
 
+  // ── Snapshot for Compare (visible text, to diff A and B) ──
+  let wantSnap = false;
+  let snapEls = [];
+  let snapTimer = 0;
+  function snapshot() {
+    const items = [];
+    const els = [];
+    const all = document.body ? document.body.querySelectorAll("h1,h2,h3,h4,h5,h6,p,a,button,li,td,th,label,span,strong,em,b,small,div,img,input,textarea,select,figcaption,blockquote,dt,dd") : [];
+    for (let i = 0; i < all.length && items.length < 1500; i++) {
+      const el = all[i];
+      let text = "";
+      if (el.tagName === "IMG") text = "img: " + ((el.getAttribute("alt") || "").trim() || (el.currentSrc || el.src || "").split("/").pop().split("?")[0]);
+      else if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) text = "field: " + (el.getAttribute("placeholder") || el.getAttribute("aria-label") || el.name || el.type || "");
+      else for (const n of el.childNodes) if (n.nodeType === 3) text += " " + n.textContent; // own text only, so nothing is counted twice
+      text = text.replace(/\s+/g, " ").trim().slice(0, 160);
+      if (!text || text === "img:" || text === "field:") continue;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      const cs = getComputedStyle(el);
+      if (cs.visibility === "hidden" || cs.opacity === "0") continue;
+      items.push({ t: el.tagName.toLowerCase(), x: text, y: Math.round(r.top + scrollY) });
+      els.push(el);
+    }
+    snapEls = els;
+    post({ type: "snapshot", items, height: document.documentElement.scrollHeight, title: document.title });
+  }
+  const snapSoon = () => { if (!wantSnap) return; clearTimeout(snapTimer); snapTimer = setTimeout(snapshot, 1200); };
+  function reveal(index) {
+    const el = snapEls[index];
+    if (!el || !el.isConnected) return;
+    el.scrollIntoView({ block: "center" });
+    const old = el.style.outline;
+    el.style.outline = "3px solid #d946ef";
+    setTimeout(() => { el.style.outline = old; }, 2000);
+  }
+
   // ── Commands from the tool ────────────────────────────────
   addEventListener("message", (e) => {
     const d = e.data;
@@ -299,13 +335,18 @@ function inspector() {
       highlight(!!d.on, d.index);
     } else if (d.type === "go") {
       location.href = d.src;
+    } else if (d.type === "wantSnapshot") {
+      wantSnap = true;
+      snapSoon();
+    } else if (d.type === "reveal") {
+      reveal(d.index);
     } else if (d.type === "recheck") {
       runAll();
     }
   });
 
   let timer = 0;
-  const schedule = () => { clearTimeout(timer); timer = setTimeout(() => { checkOverflow(); if (highlightOn) highlight(true); }, 400); };
+  const schedule = () => { clearTimeout(timer); timer = setTimeout(() => { checkOverflow(); if (highlightOn) highlight(true); }, 400); snapSoon(); };
   function runAll() { meta(); checkOverflow(); collectBreakpoints(); }
 
   const start = () => {

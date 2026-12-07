@@ -78,9 +78,9 @@ const isHttp = (u) => /^https?:\/\//i.test(u || "");
 // ── Which sites the proxy may open ─────────────────────────
 // On a public host (Vercel) the proxy would otherwise fetch any URL for anyone. RDT_ALLOWED_HOSTS
 // is a comma list: "sunhub.com, *.sunhub.com" ("*.x" also matches x itself); "*" allows any public
-// site. Locally (npm run dev / npm start on 127.0.0.1) everything is allowed unless it is set.
+// site (the default). Private and internal addresses are always refused on public hosting.
 const PUBLIC = !!process.env.VERCEL;
-const DEFAULT_ALLOWED = PUBLIC ? "sunhub.com, *.sunhub.com" : "*";
+const DEFAULT_ALLOWED = "*";
 const allowed = (process.env.RDT_ALLOWED_HOSTS || DEFAULT_ALLOWED).split(",").map((h) => h.trim().toLowerCase()).filter(Boolean);
 const PRIVATE_HOST = /^(localhost|.*\.localhost|.*\.local|.*\.internal|0\.0\.0\.0|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+|\[.*\])$/i;
 function blockedReason(target) {

@@ -1,4 +1,6 @@
-import { useRef, useState, type PointerEvent as RPE } from "react";
+import { useMemo, useRef, useState, type PointerEvent as RPE } from "react";
+import { sendToFrame } from "../lib/bus";
+import { diffSnapshots } from "../lib/diff";
 import type { Device } from "../data/devices";
 import { allDevices, oriented, useStore, type CompareMode } from "../lib/store";
 import { hostLabel, mapToOrigin, normalizeUrl } from "../lib/url";
@@ -25,6 +27,50 @@ function Badge({ g, url }: { g: "A" | "B"; url: string }) {
       <span className={`grid size-5 shrink-0 place-items-center rounded text-[11px] font-bold text-white ${g === "A" ? "bg-accent" : "bg-fuchsia-600"}`}>{g}</span>
       <span className="truncate font-medium" title={url}>{hostLabel(url)}</span>
     </p>
+  );
+}
+
+/** What differs between A and B on one device, from the frames' text snapshots. */
+function Differences({ keyA, keyB }: { keyA: string; keyB: string }) {
+  const a = useStore((s) => s.reports[keyA]?.snapshot);
+  const b = useStore((s) => s.reports[keyB]?.snapshot);
+  const [open, setOpen] = useState(false);
+  const diffs = useMemo(() => (a && b ? diffSnapshots(a, b) : []), [a, b]);
+  if (!a || !b) return <span className="text-xs text-slate-500" title="Shows up once both pages have loaded">Finding differences…</span>;
+  const taller = b.height - a.height;
+  const total = diffs.length + (Math.abs(taller) > 4 ? 1 : 0);
+  const reveal = (ia?: number, ib?: number) => {
+    if (ia !== undefined) sendToFrame(keyA, { type: "reveal", index: ia });
+    if (ib !== undefined) sendToFrame(keyB, { type: "reveal", index: ib });
+  };
+  const KIND = { changed: ["Changed", "bg-amber-500"], removed: ["Missing in B", "bg-rose-600"], added: ["New in B", "bg-emerald-600"] } as const;
+  return (
+    <div className="max-w-full text-xs">
+      <button
+        onClick={() => setOpen(!open)}
+        disabled={!total}
+        className={`rounded-full px-2 py-0.5 font-medium ${total ? "bg-fuchsia-600/10 text-fuchsia-700 hover:bg-fuchsia-600/20 dark:text-fuchsia-300" : "bg-emerald-600/10 text-emerald-700 dark:text-emerald-300"}`}
+      >
+        {total ? `${total} difference${total > 1 ? "s" : ""} ${open ? "▴" : "▾"}` : "✓ No differences"}
+      </button>
+      {open && (
+        <ul className="mt-2 max-h-72 w-[min(520px,90vw)] space-y-1 overflow-auto rounded-lg border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-[#161a22]">
+          {Math.abs(taller) > 4 && <li className="px-1.5 py-1 text-slate-600 dark:text-slate-300">Page is {Math.abs(taller)}px {taller > 0 ? "longer" : "shorter"} in B</li>}
+          {diffs.slice(0, 200).map((d, i) => (
+            <li key={i}>
+              <button onClick={() => reveal(d.a, d.b)} className="flex w-full items-start gap-2 rounded px-1.5 py-1 text-left hover:bg-slate-100 dark:hover:bg-slate-800" title="Show it in A and B">
+                <span className={`mt-0.5 shrink-0 rounded px-1 text-[10px] font-semibold text-white ${KIND[d.kind][1]}`}>{KIND[d.kind][0]}</span>
+                <span className="min-w-0 break-words">
+                  {d.kind === "changed" ? <><s className="text-slate-500">{d.textA}</s> → {d.textB}</> : d.textA ?? d.textB}
+                  <span className="ml-1 text-slate-400">&lt;{d.tag}&gt;</span>
+                </span>
+              </button>
+            </li>
+          ))}
+          {diffs.length > 200 && <li className="px-1.5 py-1 text-slate-500">…and {diffs.length - 200} more</li>}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -55,11 +101,16 @@ function ComparePair({ device, urlA, urlB, scale, front, showName }: { device: D
     move(e.nativeEvent);
   };
 
-  const title = showName && (
-    <p className="text-sm">
-      <span className="font-semibold">{device.name}</span>{" "}
-      <span className="text-xs text-slate-500 tabular-nums">{device.width} × {device.height}</span>
-    </p>
+  const title = (
+    <div className="space-y-1.5">
+      {showName && (
+        <p className="text-sm">
+          <span className="font-semibold">{device.name}</span>{" "}
+          <span className="text-xs text-slate-500 tabular-nums">{device.width} × {device.height}</span>
+        </p>
+      )}
+      <Differences keyA={keyA} keyB={keyB} />
+    </div>
   );
 
   if (cmp.mode === "side") {
