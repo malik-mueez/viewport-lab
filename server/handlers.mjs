@@ -48,20 +48,31 @@ const isHttp = (u) => /^https?:\/\//i.test(u || "");
 
 function rewriteCss(css, base, origin, ua) {
   css = css.replace(/@import\s+(?:url\(\s*)?(['"]?)([^'")\s;]+)\1\s*\)?/gi, (_, _q, ref) => `@import url("${proxied(origin, absolutize(ref, base), ua)}")`);
-  css = css.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, (m, _q, ref) =>
-    /^(data:|#|https?:\/\/)/i.test(ref) || ref.startsWith(origin) ? m : `url("${absolutize(ref, base)}")`);
+  css = css.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, (m, _q, ref) => {
+    if (/^(data:|#)/i.test(ref) || ref.startsWith(origin)) return m;
+    const abs = absolutize(ref, base);
+    // Cross-origin fonts need CORS headers, which the proxy adds; images load fine directly.
+    if (/\.(woff2?|ttf|otf|eot)(\?|#|$)/i.test(abs)) return `url("${proxied(origin, abs, ua)}")`;
+    return /^https?:\/\//i.test(ref) ? m : `url("${abs}")`;
+  });
   return css;
 }
 
 function rewriteHtml(html, base, origin, ua) {
   html = html.replace(/<meta[^>]+http-equiv\s*=\s*["']?content-security-policy["']?[^>]*>/gi, "");
+  // Files the page requests from the tool's origin are routed by Referer, so keep it sent.
+  html = html.replace(/<meta[^>]+name\s*=\s*["']?referrer["']?[^>]*>/gi, "");
   html = html.replace(/<link\b[^>]*>/gi, (tag) => {
-    if (!/rel\s*=\s*["']?[^"'>]*stylesheet/i.test(tag)) return tag;
+    // Stylesheets are rewritten; preloaded fonts need CORS, which the proxy adds.
+    const sheet = /rel\s*=\s*["']?[^"'>]*stylesheet/i.test(tag);
+    const font = /rel\s*=\s*["']?preload/i.test(tag) && /as\s*=\s*["']?font/i.test(tag);
+    if (!sheet && !font) return tag;
     return tag
       .replace(/\s(integrity|crossorigin)(\s*=\s*("[^"]*"|'[^']*'|[^\s>]+))?/gi, "")
       .replace(/href\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/i, (_m, _all, d, s, b) =>
         `href="${escAttr(proxied(origin, absolutize((d ?? s ?? b ?? "").replace(/&amp;/g, "&"), base), ua))}"`);
   });
+  html = html.replace(/(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gi, (_m, open, css, close) => open + rewriteCss(css, base, origin, ua) + close);
   const head = `<base href="${escAttr(base)}"><script>${INJECT_SCRIPT}</script>`;
   if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + head);
   if (/<html[^>]*>/i.test(html)) return html.replace(/<html[^>]*>/i, (m) => m + "<head>" + head + "</head>");
@@ -76,9 +87,27 @@ function errorPage(title, detail) {
   <p>Check the address, or switch the load mode to Direct if this is a local app.</p></div></body></html>`;
 }
 
+// A proxied page sometimes asks the tool's own origin for its files (e.g. Next.js loading
+// /_next/static/chunks/... from location instead of <base>). The Referer tells us which proxied
+// page asked, so fetch the file from that page's real origin.
+function refererTarget(req) {
+  const ref = req.headers.referer || req.headers.referrer;
+  if (!ref) return null;
+  let r;
+  try { r = new URL(ref); } catch { return null; }
+  if (r.host !== req.headers.host || r.pathname !== `${PREFIX}/proxy`) return null;
+  const base = r.searchParams.get("url");
+  if (!isHttp(base)) return null;
+  try {
+    return { target: new URL(req.url, base).href, ua: r.searchParams.get("ua") === "mobile" ? "mobile" : "desktop" };
+  } catch { return null; }
+}
+
 async function handleProxy(req, res, url) {
-  const target = url.searchParams.get("url");
-  const ua = url.searchParams.get("ua") === "mobile" ? "mobile" : "desktop";
+  return proxyTo(req, res, url.searchParams.get("url"), url.searchParams.get("ua") === "mobile" ? "mobile" : "desktop");
+}
+
+async function proxyTo(req, res, target, ua) {
   if (!isHttp(target)) return send(res, 400, errorPage("That address can't be loaded", target || "(empty)"), { "content-type": "text/html" });
   const origin = toolOrigin(req);
   let r;
@@ -141,7 +170,12 @@ async function handleScreenshot(req, res, url) {
 
 export function createRdtHandler() {
   return async (req, res, next) => {
-    if (!req.url || !req.url.startsWith(PREFIX + "/")) return next ? next() : false;
+    if (!req.url || !req.url.startsWith(PREFIX + "/")) {
+      const fromPage = req.method === "GET" || req.method === "HEAD" ? refererTarget(req) : null;
+      if (!fromPage) return next ? next() : false;
+      try { return await proxyTo(req, res, fromPage.target, fromPage.ua); }
+      catch (e) { if (!res.headersSent) json(res, 500, { error: e.message }); return; }
+    }
     const url = new URL(req.url, "http://localhost");
     try {
       switch (url.pathname) {

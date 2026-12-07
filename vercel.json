@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
-    { "source": "/__rdt/:path*", "destination": "/api/rdt?__rdt_path=:path*" }
+    { "source": "/__rdt/:path*", "destination": "/api/rdt?__rdt_path=:path*" },
+    { "source": "/:path((?!api/).*)", "destination": "/api/rdt?__rdt_fallback=/:path" }
   ]
 }
