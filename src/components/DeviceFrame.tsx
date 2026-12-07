@@ -43,6 +43,7 @@ export function DeviceFrame({ frameKey, device, url, group = "a", scale, chrome 
         key={`${src}-${reloadKey}`}
         ref={iframeRef}
         src={src}
+        name={`__rdt:${frameKey}`}
         title={`${device.name} preview`}
         onLoad={() => setLoading(false)}
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads allow-pointer-lock"

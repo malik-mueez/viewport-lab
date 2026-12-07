@@ -9,6 +9,88 @@ function inspector() {
   if (window.__rdt || window.parent === window) return;
   window.__rdt = true;
 
+  // ── Per-device storage (proxy mode) ───────────────────────
+  // Every proxied page shares the tool's origin, so without this all devices would share
+  // localStorage, sessionStorage, cookies and BroadcastChannel: an action in one device
+  // (open a menu, add to cart, log in) would show up in every other device.
+  // The tool names each iframe after its device, so state stays separate per device.
+  if (location.pathname === "/__rdt/proxy") {
+    try {
+      let target = "";
+      try { target = new URL(new URLSearchParams(location.search).get("url")).origin; } catch (e) { /* keep "" */ }
+      const frameId = /^__rdt:/.test(window.name) ? window.name.slice(6) : "frame";
+      const prefix = "__rdt:" + frameId + ":" + target + ":";
+      const wrapStorage = (real) => {
+        const keys = () => {
+          const out = [];
+          for (let i = 0; i < real.length; i++) {
+            const k = real.key(i);
+            if (k && k.indexOf(prefix) === 0) out.push(k.slice(prefix.length));
+          }
+          return out;
+        };
+        const api = {
+          getItem: (k) => real.getItem(prefix + k),
+          setItem: (k, v) => real.setItem(prefix + k, String(v)),
+          removeItem: (k) => real.removeItem(prefix + k),
+          clear: () => keys().forEach((k) => real.removeItem(prefix + k)),
+          key: (i) => { const k = keys()[i]; return k === undefined ? null : k; },
+        };
+        Object.defineProperty(api, "length", { get: () => keys().length, configurable: true });
+        return new Proxy(api, {
+          get: (t, p) => (p in t ? t[p] : typeof p === "string" ? (t.getItem(p) ?? undefined) : undefined),
+          set: (t, p, v) => { t.setItem(p, v); return true; },
+          deleteProperty: (t, p) => { t.removeItem(p); return true; },
+          has: (t, p) => p in t || t.getItem(p) !== null,
+          ownKeys: () => keys(),
+          getOwnPropertyDescriptor: (t, p) => {
+            const v = typeof p === "string" ? t.getItem(p) : null;
+            return v === null ? undefined : { value: v, enumerable: true, configurable: true, writable: true };
+          },
+        });
+      };
+      const realLocal = window.localStorage;
+      const realSession = window.sessionStorage;
+      const local = wrapStorage(realLocal);
+      const session = wrapStorage(realSession);
+      Object.defineProperty(window, "localStorage", { get: () => local, configurable: true });
+      Object.defineProperty(window, "sessionStorage", { get: () => session, configurable: true });
+
+      // Cookies the page sets from JS: kept per device too (server cookies never reach the proxy).
+      const jarKey = "__rdtcookies:" + frameId + ":" + target; // outside the prefix, so the page can't see it
+      const readJar = () => { try { return JSON.parse(realLocal.getItem(jarKey) || "{}"); } catch (e) { return {}; } };
+      Object.defineProperty(document, "cookie", {
+        configurable: true,
+        get: () => Object.entries(readJar()).map(([k, v]) => k + "=" + v).join("; "),
+        set: (str) => {
+          const parts = String(str).split(";");
+          const eq = parts[0].indexOf("=");
+          const name = (eq < 0 ? "" : parts[0].slice(0, eq)).trim();
+          const value = eq < 0 ? parts[0].trim() : parts[0].slice(eq + 1).trim();
+          if (!name && !value) return;
+          let remove = false;
+          for (const a of parts.slice(1)) {
+            const [k, v] = a.split("=").map((s) => (s || "").trim());
+            if (/^max-age$/i.test(k) && Number(v) <= 0) remove = true;
+            if (/^expires$/i.test(k) && Date.parse(v) <= Date.now()) remove = true;
+          }
+          const jar = readJar();
+          if (remove) delete jar[name]; else jar[name] = value;
+          realLocal.setItem(jarKey, JSON.stringify(jar));
+        },
+      });
+
+      // Other devices' storage changes and broadcasts must not reach this one.
+      addEventListener("storage", (e) => e.stopImmediatePropagation(), true);
+      if (window.BroadcastChannel) {
+        const RealBC = window.BroadcastChannel;
+        window.BroadcastChannel = class extends RealBC {
+          constructor(name) { super(prefix + name); }
+        };
+      }
+    } catch (e) { /* storage blocked: leave the page as it is */ }
+  }
+
   const post = (msg) => {
     try { window.parent.postMessage(Object.assign({ __rdt: true }, msg), "*"); } catch (e) { /* ignore */ }
   };
