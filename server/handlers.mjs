@@ -1,7 +1,7 @@
 // Server endpoints used by the tool. Mounted by the Vite plugin (dev/preview) and by serve.mjs (production).
 //   GET /__rdt/health                     -> { proxy, screenshot }
 //   GET /__rdt/proxy?url=&ua=mobile|desktop -> page with frame-blocking headers removed + inspector injected
-//   GET /__rdt/screenshot?url=&width=&height=&dpr=&mobile=1&full=1&delay=  -> PNG (needs puppeteer)
+//   GET /__rdt/screenshot?url=&width=&height=&dpr=&mobile=1&full=1&delay=&scheme=light|dark  -> PNG (needs puppeteer)
 //   GET /__rdt/inject.js                  -> inspector for direct mode
 import { INJECT_SCRIPT } from "./inject.mjs";
 
@@ -152,11 +152,13 @@ async function handleScreenshot(req, res, url) {
   const mobile = url.searchParams.get("mobile") === "1";
   const full = url.searchParams.get("full") === "1";
   const delay = clampInt(url.searchParams.get("delay"), 0, 10000, 300);
+  const scheme = url.searchParams.get("scheme");
 
   const page = await browser.newPage();
   try {
     await page.setUserAgent(mobile ? UA.mobile : UA.desktop);
     await page.setViewport({ width, height, deviceScaleFactor: dpr, isMobile: mobile, hasTouch: mobile });
+    if (scheme === "light" || scheme === "dark") await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: scheme }]);
     await page.goto(target, { waitUntil: "networkidle2", timeout: 30000 });
     if (delay) await new Promise((r) => setTimeout(r, delay));
     const png = await page.screenshot({ type: "png", fullPage: full, captureBeyondViewport: full });

@@ -92,9 +92,9 @@ export function DeviceLibrary() {
       ref={dialog}
       onClose={() => set({ libraryOpen: false })}
       onClick={(e) => e.target === dialog.current && set({ libraryOpen: false })}
-      className="m-auto max-h-[85vh] w-[min(560px,94vw)] rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/40 dark:border-slate-700 dark:bg-[#161a22] dark:text-slate-100"
+      className="m-auto max-h-[85vh] w-[min(560px,94vw)] overflow-hidden rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/40 dark:border-slate-700 dark:bg-[#161a22] dark:text-slate-100"
     >
-      <div className="flex max-h-[85vh] flex-col">
+      <div className="flex max-h-[calc(85vh-2px)] flex-col">
         <div className="flex items-center gap-2 border-b border-slate-200 p-3 dark:border-slate-800">
           <input autoFocus className={`${inputClass} flex-1`} placeholder="Search devices or sizes, e.g. 390" value={q} onChange={(e) => setQ(e.target.value)} />
           <span className="px-1 text-xs whitespace-nowrap text-slate-500">{selected.length} selected</span>

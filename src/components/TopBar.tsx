@@ -13,6 +13,7 @@ export function TopBar() {
   const syncScroll = useStore((s) => s.syncScroll);
   const syncNav = useStore((s) => s.syncNav);
   const dark = useStore((s) => s.dark);
+  const pageTheme = useStore((s) => s.pageTheme);
   const shots = useStore((s) => s.shots.length);
   const shotsOpen = useStore((s) => s.shotsOpen);
   const reportOpen = useStore((s) => s.reportOpen);
@@ -106,6 +107,17 @@ export function TopBar() {
       <div className="flex items-center gap-3">
         <Switch checked={syncScroll} onChange={(v) => set({ syncScroll: v })} label="Sync scroll" />
         <Switch checked={syncNav} onChange={(v) => set({ syncNav: v })} label="Sync clicks" hint="Clicking a link in one screen opens it in all screens" />
+        <Segmented
+          label="Page theme"
+          size="sm"
+          value={pageTheme}
+          onChange={(v) => set({ pageTheme: v })}
+          options={[
+            { value: "auto", label: "Auto", title: "Pages follow your system's light or dark setting" },
+            { value: "light", label: <Icon name="sun" className="size-3.5" />, title: "Show pages in light mode" },
+            { value: "dark", label: <Icon name="moon" className="size-3.5" />, title: "Show pages in dark mode" },
+          ]}
+        />
       </div>
 
       <div className="flex items-center gap-0.5">

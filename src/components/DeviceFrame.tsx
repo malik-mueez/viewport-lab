@@ -23,6 +23,9 @@ export function DeviceFrame({ frameKey, device, url, group = "a", scale, chrome 
   const reloadKey = useStore((s) => s.reloadKey);
   const loadMode = useStore((s) => s.loadMode);
   const proxyOk = useStore((s) => s.server.proxy);
+  // The page's prefers-color-scheme follows the iframe's color-scheme. "auto" = the OS setting.
+  const pageTheme = useStore((s) => s.pageTheme);
+  const colorScheme = pageTheme === "auto" ? "light dark" : pageTheme;
   const mode = resolveMode(loadMode, url, proxyOk);
   const src = frameSrc(url, mode, device.mobile);
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -49,7 +52,7 @@ export function DeviceFrame({ frameKey, device, url, group = "a", scale, chrome 
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads allow-pointer-lock"
         allow="clipboard-write; fullscreen"
         className="absolute top-0 left-0 border-0 bg-white"
-        style={{ width: w, height: h, transform: `scale(${scale})`, transformOrigin: "0 0" }}
+        style={{ width: w, height: h, transform: `scale(${scale})`, transformOrigin: "0 0", colorScheme }}
       />
       {loading && url && (
         <div className="pointer-events-none absolute inset-x-0 top-0 h-0.5 overflow-hidden bg-accent/15">
