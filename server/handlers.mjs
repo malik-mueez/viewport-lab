@@ -43,22 +43,51 @@ const json = (res, status, obj) => send(res, status, JSON.stringify(obj), { "con
 const escAttr = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const toolOrigin = (req) => `${req.headers["x-forwarded-proto"] || "http"}://${req.headers.host}`;
 const absolutize = (ref, base) => { try { return new URL(ref, base).href; } catch { return ref; } };
-const proxied = (origin, abs, ua) => `${origin}${PREFIX}/proxy?ua=${ua}&url=${encodeURIComponent(abs)}`;
+const proxied = (origin, abs, ctx) => `${origin}${PREFIX}/proxy?ua=${ctx.ua}&dev=${encodeURIComponent(ctx.dev)}&url=${encodeURIComponent(abs)}`;
+const ctxFrom = (params) => ({ ua: params.get("ua") === "mobile" ? "mobile" : "desktop", dev: params.get("dev") || "" });
+
+// ── Cookies ────────────────────────────────────────────────
+// The site's cookies live in the browser as cookies of the tool's own origin, renamed with a
+// prefix per device + site, so every device has its own login. inject.mjs uses the same hash.
+function jarPrefix(dev, siteOrigin) {
+  let h = 0x811c9dc5;
+  const s = dev + "|" + siteOrigin;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  return "__rdt" + h.toString(36) + "_";
+}
+function cookiesFor(req, prefix) {
+  return (req.headers.cookie || "").split(/;\s*/).filter((c) => c.startsWith(prefix)).map((c) => c.slice(prefix.length)).join("; ");
+}
+function rewriteSetCookie(line, prefix, secure) {
+  const [pair, ...attrs] = line.split(";");
+  const keep = attrs.map((a) => a.trim()).filter((a) => a && !/^(domain|path|samesite|partitioned|secure)\b/i.test(a));
+  return [prefix + pair.trim(), ...keep, "Path=/", "SameSite=Lax", ...(secure ? ["Secure"] : [])].join("; ");
+}
+const readBody = (req) => new Promise((resolve, reject) => {
+  const chunks = [];
+  req.on("data", (c) => chunks.push(c));
+  req.on("end", () => resolve(Buffer.concat(chunks)));
+  req.on("error", reject);
+});
+// Request headers that must not be forwarded as-is to the site.
+const DROP_REQ = new Set(["host", "cookie", "origin", "referer", "connection", "content-length", "accept-encoding", "transfer-encoding", "user-agent", "upgrade-insecure-requests"]);
+// Response headers the proxy replaces, or that would block framing or break decoding.
+const DROP_RES = new Set(["set-cookie", "content-type", "content-length", "content-encoding", "transfer-encoding", "connection", "keep-alive", "location", "content-security-policy", "content-security-policy-report-only", "x-frame-options", "strict-transport-security", "cache-control", "access-control-allow-origin", "cross-origin-opener-policy", "cross-origin-embedder-policy", "cross-origin-resource-policy"]);
 const isHttp = (u) => /^https?:\/\//i.test(u || "");
 
-function rewriteCss(css, base, origin, ua) {
-  css = css.replace(/@import\s+(?:url\(\s*)?(['"]?)([^'")\s;]+)\1\s*\)?/gi, (_, _q, ref) => `@import url("${proxied(origin, absolutize(ref, base), ua)}")`);
+function rewriteCss(css, base, origin, ctx) {
+  css = css.replace(/@import\s+(?:url\(\s*)?(['"]?)([^'")\s;]+)\1\s*\)?/gi, (_, _q, ref) => `@import url("${proxied(origin, absolutize(ref, base), ctx)}")`);
   css = css.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, (m, _q, ref) => {
     if (/^(data:|#)/i.test(ref) || ref.startsWith(origin)) return m;
     const abs = absolutize(ref, base);
     // Cross-origin fonts need CORS headers, which the proxy adds; images load fine directly.
-    if (/\.(woff2?|ttf|otf|eot)(\?|#|$)/i.test(abs)) return `url("${proxied(origin, abs, ua)}")`;
+    if (/\.(woff2?|ttf|otf|eot)(\?|#|$)/i.test(abs)) return `url("${proxied(origin, abs, ctx)}")`;
     return /^https?:\/\//i.test(ref) ? m : `url("${abs}")`;
   });
   return css;
 }
 
-function rewriteHtml(html, base, origin, ua) {
+function rewriteHtml(html, base, origin, ctx) {
   html = html.replace(/<meta[^>]+http-equiv\s*=\s*["']?content-security-policy["']?[^>]*>/gi, "");
   // Files the page requests from the tool's origin are routed by Referer, so keep it sent.
   html = html.replace(/<meta[^>]+name\s*=\s*["']?referrer["']?[^>]*>/gi, "");
@@ -70,9 +99,9 @@ function rewriteHtml(html, base, origin, ua) {
     return tag
       .replace(/\s(integrity|crossorigin)(\s*=\s*("[^"]*"|'[^']*'|[^\s>]+))?/gi, "")
       .replace(/href\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/i, (_m, _all, d, s, b) =>
-        `href="${escAttr(proxied(origin, absolutize((d ?? s ?? b ?? "").replace(/&amp;/g, "&"), base), ua))}"`);
+        `href="${escAttr(proxied(origin, absolutize((d ?? s ?? b ?? "").replace(/&amp;/g, "&"), base), ctx))}"`);
   });
-  html = html.replace(/(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gi, (_m, open, css, close) => open + rewriteCss(css, base, origin, ua) + close);
+  html = html.replace(/(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gi, (_m, open, css, close) => open + rewriteCss(css, base, origin, ctx) + close);
   const head = `<base href="${escAttr(base)}"><script>${INJECT_SCRIPT}</script>`;
   if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + head);
   if (/<html[^>]*>/i.test(html)) return html.replace(/<html[^>]*>/i, (m) => m + "<head>" + head + "</head>");
@@ -99,38 +128,55 @@ function refererTarget(req) {
   const base = r.searchParams.get("url");
   if (!isHttp(base)) return null;
   try {
-    return { target: new URL(req.url, base).href, ua: r.searchParams.get("ua") === "mobile" ? "mobile" : "desktop" };
+    return { target: new URL(req.url, base).href, ctx: ctxFrom(r.searchParams), page: base };
   } catch { return null; }
 }
 
 async function handleProxy(req, res, url) {
-  return proxyTo(req, res, url.searchParams.get("url"), url.searchParams.get("ua") === "mobile" ? "mobile" : "desktop");
+  return proxyTo(req, res, url.searchParams.get("url"), ctxFrom(url.searchParams));
 }
 
-async function proxyTo(req, res, target, ua) {
+async function proxyTo(req, res, target, ctx, page) {
   if (!isHttp(target)) return send(res, 400, errorPage("That address can't be loaded", target || "(empty)"), { "content-type": "text/html" });
   const origin = toolOrigin(req);
+  const site = new URL(target).origin;
+  const prefix = jarPrefix(ctx.dev, site);
+  const headers = {};
+  for (const [k, v] of Object.entries(req.headers)) {
+    if (!DROP_REQ.has(k) && !k.startsWith("x-vercel") && !k.startsWith("x-forwarded") && !k.startsWith("x-real-ip") && typeof v === "string") headers[k] = v;
+  }
+  headers["user-agent"] = UA[ctx.ua];
+  headers["accept-language"] ||= "en-US,en;q=0.9";
+  const cookie = cookiesFor(req, prefix);
+  if (cookie) headers.cookie = cookie;
+  const hasBody = req.method !== "GET" && req.method !== "HEAD";
+  if (hasBody) { headers.origin = site; headers.referer = page || target; }
   let r;
   try {
-    r = await fetch(target, {
-      redirect: "follow",
-      headers: { "user-agent": UA[ua], accept: req.headers.accept || "*/*", "accept-language": req.headers["accept-language"] || "en-US,en;q=0.9" },
-    });
+    r = await fetch(target, { method: req.method, redirect: "manual", headers, body: hasBody ? await readBody(req) : undefined });
   } catch (e) {
     return send(res, 502, errorPage("The site didn't respond", `${target} — ${e.cause?.code || e.message}`), { "content-type": "text/html" });
   }
+  const out = {};
+  for (const [k, v] of r.headers) if (!DROP_RES.has(k)) out[k] = v;
+  const setCookies = (r.headers.getSetCookie?.() || []).map((c) => rewriteSetCookie(c, prefix, origin.startsWith("https:")));
+  if (setCookies.length) out["set-cookie"] = setCookies;
+  // Keep redirects inside the proxy, so cookies set on the way (e.g. after a login) are kept.
+  const loc = r.headers.get("location");
+  if (r.status >= 300 && r.status < 400 && loc) {
+    return send(res, r.status, "", { ...out, location: proxied(origin, absolutize(loc, target), ctx), "cache-control": "no-store" });
+  }
   const type = r.headers.get("content-type") || "application/octet-stream";
-  const finalUrl = r.url || target;
   if (type.includes("text/html")) {
-    const html = rewriteHtml(await r.text(), finalUrl, origin, ua);
-    return send(res, r.status, html, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+    const html = rewriteHtml(await r.text(), target, origin, ctx);
+    return send(res, r.status, html, { ...out, "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
   }
   if (type.includes("text/css")) {
-    const css = rewriteCss(await r.text(), finalUrl, origin, ua);
-    return send(res, r.status, css, { "content-type": "text/css; charset=utf-8", "cache-control": "max-age=120" });
+    const css = rewriteCss(await r.text(), target, origin, ctx);
+    return send(res, r.status, css, { ...out, "content-type": "text/css; charset=utf-8", "cache-control": "max-age=120" });
   }
   const buf = Buffer.from(await r.arrayBuffer());
-  return send(res, r.status, buf, { "content-type": type, "cache-control": "max-age=300", "access-control-allow-origin": "*" });
+  return send(res, r.status, buf, { ...out, "content-type": type, "cache-control": hasBody || setCookies.length ? "no-store" : "max-age=300", "access-control-allow-origin": "*" });
 }
 
 const clampInt = (v, min, max, d) => { const n = parseInt(v ?? "", 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d; };
@@ -173,9 +219,9 @@ async function handleScreenshot(req, res, url) {
 export function createRdtHandler() {
   return async (req, res, next) => {
     if (!req.url || !req.url.startsWith(PREFIX + "/")) {
-      const fromPage = req.method === "GET" || req.method === "HEAD" ? refererTarget(req) : null;
+      const fromPage = refererTarget(req);
       if (!fromPage) return next ? next() : false;
-      try { return await proxyTo(req, res, fromPage.target, fromPage.ua); }
+      try { return await proxyTo(req, res, fromPage.target, fromPage.ctx, fromPage.page); }
       catch (e) { if (!res.headersSent) json(res, 500, { error: e.message }); return; }
     }
     const url = new URL(req.url, "http://localhost");

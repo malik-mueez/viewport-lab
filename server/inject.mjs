@@ -18,7 +18,8 @@ function inspector() {
     try {
       let target = "";
       try { target = new URL(new URLSearchParams(location.search).get("url")).origin; } catch (e) { /* keep "" */ }
-      const frameId = /^__rdt:/.test(window.name) ? window.name.slice(6) : "frame";
+      const params = new URLSearchParams(location.search);
+      const frameId = params.get("dev") || (/^__rdt:/.test(window.name) ? window.name.slice(6) : "frame");
       const prefix = "__rdt:" + frameId + ":" + target + ":";
       const wrapStorage = (real) => {
         const keys = () => {
@@ -56,27 +57,21 @@ function inspector() {
       Object.defineProperty(window, "localStorage", { get: () => local, configurable: true });
       Object.defineProperty(window, "sessionStorage", { get: () => session, configurable: true });
 
-      // Cookies the page sets from JS: kept per device too (server cookies never reach the proxy).
-      const jarKey = "__rdtcookies:" + frameId + ":" + target; // outside the prefix, so the page can't see it
-      const readJar = () => { try { return JSON.parse(realLocal.getItem(jarKey) || "{}"); } catch (e) { return {}; } };
+      // Cookies: stored as real cookies of the tool's origin, renamed with a per-device + site prefix.
+      // The proxy uses the same prefix (jarPrefix in handlers.mjs), so cookies set by the server
+      // (a login) and by JS both reach the site, and each device keeps its own login.
+      let h = 0x811c9dc5;
+      const hs = frameId + "|" + target;
+      for (let i = 0; i < hs.length; i++) { h ^= hs.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+      const jar = "__rdt" + h.toString(36) + "_";
+      const realCookie = Object.getOwnPropertyDescriptor(Document.prototype, "cookie");
       Object.defineProperty(document, "cookie", {
         configurable: true,
-        get: () => Object.entries(readJar()).map(([k, v]) => k + "=" + v).join("; "),
+        get: () => realCookie.get.call(document).split(/;\s*/).filter((c) => c.indexOf(jar) === 0).map((c) => c.slice(jar.length)).join("; "),
         set: (str) => {
-          const parts = String(str).split(";");
-          const eq = parts[0].indexOf("=");
-          const name = (eq < 0 ? "" : parts[0].slice(0, eq)).trim();
-          const value = eq < 0 ? parts[0].trim() : parts[0].slice(eq + 1).trim();
-          if (!name && !value) return;
-          let remove = false;
-          for (const a of parts.slice(1)) {
-            const [k, v] = a.split("=").map((s) => (s || "").trim());
-            if (/^max-age$/i.test(k) && Number(v) <= 0) remove = true;
-            if (/^expires$/i.test(k) && Date.parse(v) <= Date.now()) remove = true;
-          }
-          const jar = readJar();
-          if (remove) delete jar[name]; else jar[name] = value;
-          realLocal.setItem(jarKey, JSON.stringify(jar));
+          const [pair, ...attrs] = String(str).split(";");
+          const keep = attrs.map((x) => x.trim()).filter((x) => x && !/^(domain|path|samesite|secure|partitioned)\b/i.test(x));
+          realCookie.set.call(document, [jar + pair.trim(), ...keep, "path=/", "samesite=lax"].join("; "));
         },
       });
 
@@ -89,6 +84,65 @@ function inspector() {
         };
       }
     } catch (e) { /* storage blocked: leave the page as it is */ }
+
+    // ── Site requests through the proxy ───────────────────────
+    // Relative URLs resolve against <base> (the real site), so fetch/XHR/forms would go
+    // cross-origin: blocked by CORS and without the device's cookies. Send them via the proxy.
+    try {
+      const q = new URLSearchParams(location.search);
+      const site = new URL(q.get("url")).origin;
+      const via = (abs) => location.origin + "/__rdt/proxy?ua=" + (q.get("ua") || "desktop") + "&dev=" + encodeURIComponent(q.get("dev") || "") + "&url=" + encodeURIComponent(abs);
+      const route = (u) => {
+        try {
+          const abs = new URL(u, document.baseURI);
+          if (abs.origin === site) return via(abs.href);
+          // Absolute paths on the tool's own origin (not the proxy itself) belong to the site too.
+          if (abs.origin === location.origin && abs.pathname.indexOf("/__rdt/") !== 0) return via(site + abs.pathname + abs.search + abs.hash);
+        } catch (e) { /* leave as is */ }
+        return null;
+      };
+      const realFetch = window.fetch;
+      window.fetch = function (input, init) {
+        if (input instanceof Request) {
+          const to = route(input.url);
+          return realFetch.call(this, to ? new Request(to, input) : input, init);
+        }
+        const to = route(String(input));
+        return realFetch.call(this, to || input, init);
+      };
+      const realOpen = XMLHttpRequest.prototype.open;
+      XMLHttpRequest.prototype.open = function (method, u) {
+        const args = Array.prototype.slice.call(arguments);
+        const to = route(String(u));
+        if (to) args[1] = to;
+        return realOpen.apply(this, args);
+      };
+      // Returns true when it navigated itself (GET form); otherwise points the form at the proxy.
+      const routeForm = (form, submitter) => {
+        if (form.target && form.target !== "_self") return false;
+        const action = form.getAttribute("action") ? form.action : document.baseURI;
+        const to = route(action);
+        if (!to) return false;
+        if ((form.method || "get").toLowerCase() === "get") {
+          // GET replaces the action's query with the fields, so build the URL here.
+          const u = new URL(action);
+          u.search = new URLSearchParams(new FormData(form, submitter)).toString();
+          location.href = via(u.href);
+          return true;
+        }
+        form.action = to;
+        return false;
+      };
+      document.addEventListener("submit", (e) => {
+        if (e.defaultPrevented || !e.target) return;
+        if (routeForm(e.target, e.submitter)) e.preventDefault();
+      }, true);
+      // form.submit() from JS fires no submit event.
+      const realSubmit = HTMLFormElement.prototype.submit;
+      HTMLFormElement.prototype.submit = function () {
+        if (!routeForm(this)) realSubmit.call(this);
+      };
+    } catch (e) { /* not a proxied page */ }
   }
 
   const post = (msg) => {

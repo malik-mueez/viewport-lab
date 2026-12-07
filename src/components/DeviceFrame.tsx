@@ -24,7 +24,7 @@ export function DeviceFrame({ frameKey, device, url, group = "a", scale, chrome 
   const loadMode = useStore((s) => s.loadMode);
   const proxyOk = useStore((s) => s.server.proxy);
   const mode = resolveMode(loadMode, url, proxyOk);
-  const src = frameSrc(url, mode, device.mobile);
+  const src = frameSrc(url, mode, device.mobile, frameKey);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [loading, setLoading] = useState(true);
 

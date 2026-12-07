@@ -64,7 +64,7 @@ export function startBus() {
         } else {
           // navigate just this frame
           const mode = resolveMode(st.loadMode, d.href, st.server.proxy);
-          (e.source as Window).postMessage({ __rdt: true, type: "go", src: new URL(frameSrc(d.href, mode, info.mobile), location.href).href }, "*");
+          (e.source as Window).postMessage({ __rdt: true, type: "go", src: new URL(frameSrc(d.href, mode, info.mobile, info.key), location.href).href }, "*");
         }
         break;
       }

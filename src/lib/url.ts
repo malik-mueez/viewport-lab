@@ -24,9 +24,10 @@ export function resolveMode(mode: LoadMode, url: string, proxyAvailable: boolean
   return mode;
 }
 
-export function frameSrc(url: string, mode: "proxy" | "direct", mobile: boolean) {
+/** dev: the frame's key, so the proxy keeps cookies and storage per device. */
+export function frameSrc(url: string, mode: "proxy" | "direct", mobile: boolean, dev = "") {
   if (!url) return "about:blank";
-  return mode === "proxy" ? `/__rdt/proxy?ua=${mobile ? "mobile" : "desktop"}&url=${encodeURIComponent(url)}` : url;
+  return mode === "proxy" ? `/__rdt/proxy?ua=${mobile ? "mobile" : "desktop"}&dev=${encodeURIComponent(dev)}&url=${encodeURIComponent(url)}` : url;
 }
 
 /** Map a path clicked on site A onto site B's origin (for compare + sync navigation). */
