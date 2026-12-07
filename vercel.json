@@ -1,6 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "installCommand": "npm install --omit=optional",
   "rewrites": [
     { "source": "/__rdt/:path*", "destination": "/api/rdt?__rdt_path=:path*" }
   ]
