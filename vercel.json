@@ -3,8 +3,5 @@
   "installCommand": "npm install --omit=optional",
   "rewrites": [
     { "source": "/__rdt/:path*", "destination": "/api/rdt?__rdt_path=:path*" }
-  ],
-  "functions": {
-    "api/rdt.mjs": { "maxDuration": 30 }
-  }
+  ]
 }

@@ -15,6 +15,8 @@ let puppeteerMod;
 let browserPromise = null;
 async function getPuppeteer() {
   if (puppeteerMod !== undefined) return puppeteerMod;
+  // Serverless hosts (Vercel) have no Chrome; the app falls back to in-browser capture.
+  if (process.env.VERCEL) return (puppeteerMod = null);
   try {
     puppeteerMod = (await import("puppeteer")).default;
   } catch {
