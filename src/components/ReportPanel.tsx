@@ -5,8 +5,8 @@ import { Drawer } from "./ui";
 
 function nameFor(key: string, devices: { id: string; name: string }[]) {
   if (key.startsWith("dev:")) return devices.find((d) => d.id === key.slice(4))?.name ?? key;
-  if (key === "cmp:a") return "Compare A";
-  if (key === "cmp:b") return "Compare B";
+  const cmp = /^cmp:(a|b):(.+)$/.exec(key);
+  if (cmp) return `Compare ${cmp[1].toUpperCase()} · ${devices.find((d) => d.id === cmp[2])?.name ?? cmp[2]}`;
   if (key === "bp") return "Breakpoint frame";
   return key;
 }

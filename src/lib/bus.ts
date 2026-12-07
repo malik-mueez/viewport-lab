@@ -40,6 +40,8 @@ export function startBus() {
         break;
       case "scroll":
         if (st.syncScroll) broadcast({ type: "setScroll", ratio: d.ratio }, e.source as Window);
+        // Compare: A and B of the same device always scroll together, so overlay/difference line up.
+        else if (info.key.startsWith("cmp:")) sendToFrame(info.key.replace(/^cmp:(a|b)/, (_m, g) => `cmp:${g === "a" ? "b" : "a"}`), { type: "setScroll", ratio: d.ratio });
         break;
       case "overflow":
         st.report(info.key, { overflow: { page: d.page, scrollWidth: d.scrollWidth, viewport: d.viewport, items: d.items, total: d.total } });

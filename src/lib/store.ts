@@ -49,7 +49,17 @@ interface State {
   syncScroll: boolean;
   syncNav: boolean;
   dark: boolean;
-  compare: { urlB: string; deviceId: string; mode: CompareMode; opacity: number; swipe: number };
+  compare: {
+    urlB: string;
+    deviceId: string;
+    mode: CompareMode;
+    opacity: number;
+    swipe: number;
+    /** "all": every selected device; "one": just deviceId. Missing in older saved state = "all". */
+    scope?: "all" | "one";
+    /** B shows A's path on B's site (live vs staging). Missing = true. */
+    samePath?: boolean;
+  };
   bp: { presetId: string; custom: number[]; width: number; height: number };
   shotOptions: { fullPage: boolean; dpr: "device" | 1 | 2; delay: number };
   // session
@@ -97,7 +107,7 @@ export const useStore = create<State & Actions>()(
       syncScroll: false,
       syncNav: true,
       dark: false,
-      compare: { urlB: "", deviceId: "iphone-16", mode: "side", opacity: 0.5, swipe: 50 },
+      compare: { urlB: "", deviceId: "iphone-16", mode: "side", opacity: 0.5, swipe: 50, scope: "all", samePath: true },
       bp: { presetId: "tailwind", custom: [], width: 768, height: 900 },
       shotOptions: { fullPage: false, dpr: "device", delay: 300 },
       server: { checked: false, proxy: false, screenshot: false },
