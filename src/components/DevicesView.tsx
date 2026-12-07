@@ -5,6 +5,7 @@ import { allDevices, oriented, useStore } from "../lib/store";
 import { useSize } from "../lib/useSize";
 import { DeviceFrame } from "./DeviceFrame";
 import { Issues } from "./Issues";
+import { PageCheck } from "./PageCheck";
 import { buttonClass, Icon, IconButton, Segmented, Switch } from "./ui";
 
 const ZOOMS = [0.25, 0.33, 0.5, 0.75, 1];
@@ -69,6 +70,7 @@ export function DevicesView() {
   const [capturing, setCapturing] = useState<string | null>(null);
 
   const devices = selected.map((id) => allDevices(custom).find((d) => d.id === id)).filter(Boolean) as Device[];
+  const [checking, setChecking] = useState(false);
   const tallest = Math.max(1, ...devices.map((d) => oriented(d, rotatedMap[d.id]).height));
   const fitScale = Math.min(1, Math.max(0.12, (size.height - 120 - CHROME_H) / tallest));
   const scale = zoom === "fit" ? fitScale : zoom;
@@ -91,6 +93,7 @@ export function DevicesView() {
 
   return (
     <div className="flex h-full flex-col">
+      {checking && <PageCheck devices={devices.map((d) => oriented(d, rotatedMap[d.id]))} onClose={() => setChecking(false)} />}
       <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-slate-200 bg-white px-4 py-2 dark:border-slate-800 dark:bg-[#161a22]">
         <button className={buttonClass.secondary} onClick={() => set({ libraryOpen: true })}>
           <Icon name="plus" /> Devices <span className="text-slate-400">{devices.length}</span>
@@ -107,7 +110,10 @@ export function DevicesView() {
         </div>
         <Segmented label="Layout" size="sm" value={layout} onChange={(v) => set({ layout: v })} options={[{ value: "row", label: "One row" }, { value: "wrap", label: "Wrap" }]} />
         <Switch checked={showFrames} onChange={(v) => set({ showFrames: v })} label="Device frames" />
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-2">
+          <button className={buttonClass.secondary} disabled={!url || !devices.length} onClick={() => setChecking(true)} title="Open a list of pages on every device and list layout problems">
+            <Icon name="list" /> Check pages
+          </button>
           <button className={buttonClass.primary} disabled={!url || !devices.length || !!capturing} onClick={captureAll}>
             <Icon name="camera" /> {capturing ? `Capturing ${capturing}…` : "Capture all"}
           </button>
