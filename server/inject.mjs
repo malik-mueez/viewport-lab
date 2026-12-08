@@ -102,10 +102,21 @@ function inspector() {
       const q = new URLSearchParams(location.search);
       const site = new URL(q.get("url")).origin;
       const via = (abs) => location.origin + "/__rdt/proxy?ua=" + (q.get("ua") || "desktop") + "&dev=" + encodeURIComponent(q.get("dev") || "") + "&url=" + encodeURIComponent(abs);
+      // "api.example.com" and "www.example.com" belong to "example.com" (two labels, three for
+      // "example.co.uk"). Close enough without a public-suffix list.
+      const baseDomain = (h) => {
+        const p = h.split(".");
+        if (p.length <= 2) return h;
+        return p.slice(p[p.length - 1].length === 2 && p[p.length - 2].length <= 3 ? -3 : -2).join(".");
+      };
+      const siteBase = baseDomain(new URL(site).hostname);
       const route = (u) => {
         try {
           const abs = new URL(u, document.baseURI);
           if (abs.origin === site) return via(abs.href);
+          // The site's other subdomains (e.g. its API) only allow the site's own origin (CORS),
+          // and the page now runs on the tool's origin, so send them via the proxy too.
+          if (/^https?:$/.test(abs.protocol) && abs.origin !== location.origin && baseDomain(abs.hostname) === siteBase) return via(abs.href);
           // Absolute paths on the tool's own origin (not the proxy itself) belong to the site too.
           if (abs.origin === location.origin && abs.pathname.indexOf("/__rdt/") !== 0) return via(site + abs.pathname + abs.search + abs.hash);
         } catch (e) { /* leave as is */ }
@@ -127,6 +138,42 @@ function inspector() {
         if (to) args[1] = to;
         return realOpen.apply(this, args);
       };
+      // Stylesheets and font preloads the page adds later (e.g. Next.js on navigation) would load
+      // straight from the site, and their fonts are then blocked by CORS. Point them at the proxy
+      // before they are inserted, like the server does for the ones in the HTML.
+      const routeLink = (el) => {
+        if (!el || el.nodeName !== "LINK") return;
+        const rel = (el.getAttribute("rel") || "").toLowerCase();
+        const font = rel.indexOf("preload") !== -1 && (el.getAttribute("as") || "").toLowerCase() === "font";
+        if (rel.indexOf("stylesheet") === -1 && !font) return;
+        const href = el.getAttribute("href");
+        const to = href && route(href);
+        if (!to) return;
+        el.removeAttribute("integrity");
+        el.setAttribute("href", to);
+      };
+      const routeNodes = (nodes) => {
+        for (let i = 0; i < nodes.length; i++) {
+          const n = nodes[i];
+          if (n && n.nodeType === 1) routeLink(n);
+          else if (n && n.nodeType === 11) n.querySelectorAll("link").forEach(routeLink);
+        }
+      };
+      ["appendChild", "insertBefore", "replaceChild"].forEach((name) => {
+        const orig = Node.prototype[name];
+        Node.prototype[name] = function (node) {
+          routeNodes([node]);
+          return orig.apply(this, arguments);
+        };
+      });
+      ["append", "prepend", "before", "after", "replaceWith"].forEach((name) => {
+        const orig = Element.prototype[name];
+        if (!orig) return;
+        Element.prototype[name] = function () {
+          routeNodes(arguments);
+          return orig.apply(this, arguments);
+        };
+      });
       // Returns true when it navigated itself (GET form); otherwise points the form at the proxy.
       const routeForm = (form, submitter) => {
         if (form.target && form.target !== "_self") return false;
