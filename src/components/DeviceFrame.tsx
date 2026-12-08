@@ -23,8 +23,11 @@ export function DeviceFrame({ frameKey, device, url, group = "a", scale, chrome 
   const reloadKey = useStore((s) => s.reloadKey);
   const loadMode = useStore((s) => s.loadMode);
   const proxyOk = useStore((s) => s.server.proxy);
+  const checked = useStore((s) => s.server.checked);
   const mode = resolveMode(loadMode, url, proxyOk);
-  const src = frameSrc(url, mode, device.mobile, frameKey);
+  // Until /__rdt/health answers we don't know if the proxy exists. Loading now would open the site
+  // directly, and most sites refuse to be framed ("refused to connect"), so wait.
+  const src = checked ? frameSrc(url, mode, device.mobile, frameKey) : "about:blank";
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [loading, setLoading] = useState(true);
 
