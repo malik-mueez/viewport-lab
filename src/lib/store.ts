@@ -197,6 +197,18 @@ export const useStore = create<State & Actions>()(
       // v1: Sync scroll is off by default; reset the old saved "on" once.
       version: 1,
       migrate: (saved, version) => (version < 1 ? { ...(saved as object), syncScroll: false } : saved) as State & Actions,
+      // Saved settings from an older version (or a broken write) must not crash the app on load:
+      // keep a saved value only when it has the same shape as the default (array, object, string…).
+      merge: (saved, current) => {
+        const out = { ...current } as Record<string, unknown>;
+        const kind = (v: unknown) => (v === null ? "null" : Array.isArray(v) ? "array" : typeof v);
+        if (saved && typeof saved === "object") {
+          for (const [k, v] of Object.entries(saved as Record<string, unknown>)) {
+            if (k in out && kind(v) === kind(out[k])) out[k] = v;
+          }
+        }
+        return out as unknown as State & Actions;
+      },
       partialize: (s) => ({
         url: s.url, history: s.history, view: s.view, loadMode: s.loadMode, selected: s.selected, customDevices: s.customDevices,
         rotated: s.rotated, zoom: s.zoom, layout: s.layout, showFrames: s.showFrames, syncScroll: s.syncScroll, syncNav: s.syncNav,
