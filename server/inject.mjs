@@ -137,6 +137,29 @@ function inspector() {
         if (e.defaultPrevented || !e.target) return;
         if (routeForm(e.target, e.submitter)) e.preventDefault();
       }, true);
+
+      // Page navigations that would leave the proxy. Relative URLs resolve against <base> (the real
+      // site), so `location.href = "/pricing"`, a router's hard navigation, or even a reload of
+      // location.pathname ("/__rdt/proxy?...") would load the site itself in the frame, which most
+      // sites refuse ("refused to connect"). location can't be patched, but the Navigation API
+      // lets us cancel the navigation and redo it through the proxy.
+      if (window.navigation && navigation.addEventListener) {
+        navigation.addEventListener("navigate", (e) => {
+          if (!e.cancelable || e.hashChange || e.downloadRequest || e.navigationType === "traverse" || e.formData) return;
+          let dest;
+          try { dest = new URL(e.destination.url); } catch (err) { return; }
+          let to = null;
+          // Our own proxy URL, resolved against the site by mistake: point it back at the tool.
+          if (dest.origin === site && dest.pathname.indexOf("/__rdt/") === 0) to = location.origin + dest.pathname + dest.search;
+          else if (dest.origin === site) to = via(dest.href);
+          else if (dest.origin === location.origin && dest.pathname.indexOf("/__rdt/") !== 0) to = via(site + dest.pathname + dest.search + dest.hash);
+          if (!to) return;
+          e.preventDefault();
+          // Same page as now (a router "hard refresh" after a mismatch): staying put beats a reload loop.
+          if (to === location.href) return;
+          location.href = to;
+        });
+      }
       // form.submit() from JS fires no submit event.
       const realSubmit = HTMLFormElement.prototype.submit;
       HTMLFormElement.prototype.submit = function () {
@@ -278,11 +301,22 @@ function inspector() {
     e.preventDefault();
     post({ type: "navigate", href });
   });
-  // SPA routers: a cross-origin pushState would throw under the proxy; keep the app running
+  // SPA routers: under the proxy, <base> makes "/pricing" resolve to the real site, so pushState
+  // throws (cross-origin) and the router's link click would silently do nothing. Turn a failed
+  // pushState to another page into a real navigation, which the tool loads through the proxy.
   ["pushState", "replaceState"].forEach((name) => {
     const orig = history[name];
-    history[name] = function () {
-      try { return orig.apply(this, arguments); } catch (e) { /* proxied origin mismatch */ }
+    history[name] = function (state, title, u) {
+      try { return orig.apply(this, arguments); } catch (e) {
+        if (name !== "pushState" || u == null) return;
+        try {
+          const next = new URL(String(u), document.baseURI);
+          const cur = new URL(document.baseURI);
+          if (/^https?:$/.test(next.protocol) && (next.origin !== cur.origin || next.pathname !== cur.pathname || next.search !== cur.search)) {
+            post({ type: "navigate", href: next.href });
+          }
+        } catch (err) { /* not a URL */ }
+      }
     };
   });
 
