@@ -1,3 +1,4 @@
+import { safeSetItem } from "../lib/safeStorage";
 import { useEffect, useRef, useState } from "react";
 import { brand } from "../brand";
 import { useStore, type View } from "../lib/store";
@@ -22,7 +23,7 @@ function Projects() {
     } else {
       const p = st.projects.find((x) => x.id === v);
       if (!p) return;
-      localStorage.setItem("rdt-pages", p.pages);
+      safeSetItem("rdt-pages", p.pages);
       set({ selected: p.selected, view: p.view, compare: { ...st.compare, urlB: p.urlB } });
       if (p.url) navigate(p.url);
       notify(`Opened “${p.name}”`);

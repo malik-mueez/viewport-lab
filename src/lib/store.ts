@@ -1,5 +1,9 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
+import { tidySiteStorage, toolStorage } from "./safeStorage";
+
+// Before the saved settings load: drop piled-up site data so it can't crowd out the tool.
+tidySiteStorage();
 import type { Snapshot } from "./diff";
 import { DEFAULT_SELECTION, DEVICES, type Device } from "../data/devices";
 import type { LoadMode } from "./url";
@@ -194,6 +198,8 @@ export const useStore = create<State & Actions>()(
     }),
     {
       name: "viewport-lab",
+      // Never throws when storage is full (previewed sites share this origin's quota).
+      storage: createJSONStorage(() => toolStorage),
       // v1: Sync scroll is off by default; reset the old saved "on" once.
       version: 1,
       migrate: (saved, version) => (version < 1 ? { ...(saved as object), syncScroll: false } : saved) as State & Actions,

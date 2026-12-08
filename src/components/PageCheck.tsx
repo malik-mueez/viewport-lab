@@ -1,3 +1,4 @@
+import { safeSetItem } from "../lib/safeStorage";
 import { useRef, useState } from "react";
 import type { Device } from "../data/devices";
 import { useStore, type FrameReport } from "../lib/store";
@@ -24,7 +25,7 @@ export function PageCheck({ devices, onClose }: { devices: Device[]; onClose: ()
   }).filter(Boolean);
 
   const run = async () => {
-    localStorage.setItem("rdt-pages", text);
+    safeSetItem("rdt-pages", text);
     stop.current = false;
     setRunning(true);
     setResults([]);

@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from "react";
+import { clearSiteStorage } from "./lib/safeStorage";
 
 /** localStorage key of the saved settings (zustand persist name in lib/store.ts). */
 export const SAVED_KEY = "viewport-lab";
@@ -16,11 +17,12 @@ export function CrashScreen({ error }: { error: unknown }) {
     <div role="alert" style={{ font: "14px/1.5 system-ui, sans-serif", maxWidth: 640, margin: "10vh auto", padding: 24, color: "#1d2330" }}>
       <h1 style={{ fontSize: 18, margin: "0 0 8px" }}>Viewport Lab couldn't start</h1>
       <p style={{ margin: "0 0 12px", color: "#5b6475" }}>
-        Reload first. If it happens again, your saved settings may be the cause: reset them and try again.
+        Reload first. If it happens again, clear the previewed sites' data (your settings stay). Reset saved settings only if that doesn't help.
       </p>
       <pre style={{ whiteSpace: "pre-wrap", wordBreak: "break-word", background: "#f3f4f6", padding: 12, borderRadius: 6, fontSize: 12, maxHeight: 240, overflow: "auto" }}>{text}</pre>
       <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
         <button type="button" onClick={() => location.reload()} style={btn}>Reload</button>
+        <button type="button" onClick={() => { try { clearSiteStorage(); } catch { /* blocked */ } location.reload(); }} style={btn}>Clear previewed sites' data</button>
         <button type="button" onClick={reset} style={btn}>Reset saved settings</button>
         <button type="button" onClick={() => navigator.clipboard?.writeText(text)} style={btn}>Copy error</button>
       </div>

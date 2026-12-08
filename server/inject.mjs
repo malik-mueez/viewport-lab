@@ -32,7 +32,17 @@ function inspector() {
         };
         const api = {
           getItem: (k) => real.getItem(prefix + k),
-          setItem: (k, v) => real.setItem(prefix + k, String(v)),
+          // All devices and sites share the tool origin's quota. When it's full, drop other
+          // devices' and sites' data (never this one's) and try once more.
+          setItem: (k, v) => {
+            try { real.setItem(prefix + k, String(v)); } catch (err) {
+              const other = [];
+              for (let i = 0; i < real.length; i++) { const x = real.key(i); if (x && x.indexOf("__rdt:") === 0 && x.indexOf(prefix) !== 0) other.push(x); }
+              if (!other.length) throw err;
+              other.forEach((x) => real.removeItem(x));
+              real.setItem(prefix + k, String(v));
+            }
+          },
           removeItem: (k) => real.removeItem(prefix + k),
           clear: () => keys().forEach((k) => real.removeItem(prefix + k)),
           key: (i) => { const k = keys()[i]; return k === undefined ? null : k; },
@@ -288,13 +298,27 @@ function inspector() {
     post({ type: "meta", title: document.title, viewport: vp ? vp.getAttribute("content") : null, href: document.baseURI });
   }
 
+  // Under the proxy the page runs on the tool's origin, so a site that builds links from
+  // location.origin ("https://tool/pricing") or reads location.href gets tool URLs. Map them back
+  // to the real site, so the tool never opens its own address in a preview.
+  const toSite = (href) => {
+    try {
+      const u = new URL(href, document.baseURI);
+      if (location.pathname !== "/__rdt/proxy" || u.origin !== location.origin) return u.href;
+      if (u.pathname === "/__rdt/proxy") return new URL(u.searchParams.get("url")).href;
+      if (u.pathname.indexOf("/__rdt/") === 0) return null;
+      return new URL(new URLSearchParams(location.search).get("url")).origin + u.pathname + u.search + u.hash;
+    } catch (err) { return null; }
+  };
+
   // ── Navigation sync ───────────────────────────────────────
   document.addEventListener("click", (e) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
     if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
-    const href = a.href;
-    if (!/^https?:/i.test(href)) return;
+    if (!/^https?:/i.test(a.href)) return;
+    const href = toSite(a.href);
+    if (!href) return;
     const cur = new URL(document.baseURI);
     const next = new URL(href);
     if (next.origin === cur.origin && next.pathname === cur.pathname && next.search === cur.search && next.hash) return; // in-page anchor
@@ -313,7 +337,8 @@ function inspector() {
           const next = new URL(String(u), document.baseURI);
           const cur = new URL(document.baseURI);
           if (/^https?:$/.test(next.protocol) && (next.origin !== cur.origin || next.pathname !== cur.pathname || next.search !== cur.search)) {
-            post({ type: "navigate", href: next.href });
+            const href = toSite(next.href);
+            if (href) post({ type: "navigate", href });
           }
         } catch (err) { /* not a URL */ }
       }
