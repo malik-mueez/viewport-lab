@@ -23,8 +23,9 @@ export function DeviceFrame({ frameKey, device, url, group = "a", scale, chrome 
   const reloadKey = useStore((s) => s.reloadKey);
   const loadMode = useStore((s) => s.loadMode);
   const proxyOk = useStore((s) => s.server.proxy);
+  const hosted = useStore((s) => s.server.hosted);
   const checked = useStore((s) => s.server.checked);
-  const mode = resolveMode(loadMode, url, proxyOk);
+  const mode = resolveMode(loadMode, url, proxyOk, hosted);
   // Until /__rdt/health answers we don't know if the proxy exists. Loading now would open the site
   // directly, and most sites refuse to be framed ("refused to connect"), so wait.
   const src = checked ? frameSrc(url, mode, device.mobile, frameKey) : "about:blank";
@@ -51,7 +52,8 @@ export function DeviceFrame({ frameKey, device, url, group = "a", scale, chrome 
         title={`${device.name} preview`}
         onLoad={() => setLoading(false)}
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads allow-pointer-lock"
-        allow="clipboard-write; fullscreen"
+        // local-network-access: newer Chrome asks before a public page may load localhost in a frame
+        allow="clipboard-write; fullscreen; local-network-access"
         className="absolute top-0 left-0 border-0 bg-white"
         style={{ width: w, height: h, transform: `scale(${scale})`, transformOrigin: "0 0", colorScheme: "light dark" }}
       />

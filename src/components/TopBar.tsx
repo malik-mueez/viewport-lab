@@ -63,7 +63,7 @@ export function TopBar() {
     return () => removeEventListener("rdt:focus-url", onKey);
   }, []);
 
-  const effective = url ? resolveMode(loadMode, url, server.proxy) : null;
+  const effective = url ? resolveMode(loadMode, url, server.proxy, server.hosted) : null;
 
   return (
     <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-[#161a22]">

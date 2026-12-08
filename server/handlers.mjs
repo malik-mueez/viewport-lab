@@ -248,7 +248,8 @@ export function createRdtHandler() {
     try {
       switch (url.pathname) {
         case `${PREFIX}/health`:
-          return json(res, 200, { proxy: true, screenshot: !!(await getPuppeteer()) });
+          // hosted: the proxy runs on a public server, so it can't reach the visitor's localhost.
+          return json(res, 200, { proxy: true, screenshot: !!(await getPuppeteer()), hosted: PUBLIC });
         case `${PREFIX}/proxy`:
           return await handleProxy(req, res, url);
         case `${PREFIX}/screenshot`:

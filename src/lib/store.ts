@@ -80,7 +80,7 @@ interface State {
   bp: { presetId: string; custom: number[]; width: number; height: number };
   shotOptions: { fullPage: boolean; dpr: "device" | 1 | 2; delay: number };
   // session
-  server: { checked: boolean; proxy: boolean; screenshot: boolean };
+  server: { checked: boolean; proxy: boolean; screenshot: boolean; hosted: boolean };
   reloadKey: number;
   reports: Record<string, FrameReport>;
   highlighted: Record<string, boolean>;
@@ -128,7 +128,7 @@ export const useStore = create<State & Actions>()(
       compare: { urlB: "", deviceId: "iphone-16", mode: "side", opacity: 0.5, swipe: 50, scope: "all", samePath: true },
       bp: { presetId: "tailwind", custom: [], width: 768, height: 900 },
       shotOptions: { fullPage: false, dpr: "device", delay: 300 },
-      server: { checked: false, proxy: false, screenshot: false },
+      server: { checked: false, proxy: false, screenshot: false, hosted: false },
       reloadKey: 0,
       reports: {},
       highlighted: {},

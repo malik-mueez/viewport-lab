@@ -43,8 +43,8 @@ export function App() {
     const stop = startBus();
     fetch("/__rdt/health")
       .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((h) => useStore.setState({ server: { checked: true, proxy: !!h.proxy, screenshot: !!h.screenshot } }))
-      .catch(() => useStore.setState({ server: { checked: true, proxy: false, screenshot: false } }));
+      .then((h) => useStore.setState({ server: { checked: true, proxy: !!h.proxy, screenshot: !!h.screenshot, hosted: !!h.hosted } }))
+      .catch(() => useStore.setState({ server: { checked: true, proxy: false, screenshot: false, hosted: false } }));
     return stop;
   }, []);
 

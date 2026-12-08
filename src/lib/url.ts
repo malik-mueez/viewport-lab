@@ -12,14 +12,20 @@ export function normalizeUrl(input: string): string {
 export function isLocal(url: string) {
   try {
     const u = new URL(url);
-    return u.origin === location.origin || /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])$/.test(u.hostname) || /^(192\.168|10)\./.test(u.hostname) || u.hostname.endsWith(".local");
+    return u.origin === location.origin || /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])$/.test(u.hostname) || u.hostname.endsWith(".localhost")
+      || /^(192\.168|10|127)\./.test(u.hostname) || /^172\.(1[6-9]|2\d|3[01])\./.test(u.hostname) || u.hostname.endsWith(".local");
   } catch {
     return false;
   }
 }
 
-export function resolveMode(mode: LoadMode, url: string, proxyAvailable: boolean): "proxy" | "direct" {
+/**
+ * `hosted`: the proxy runs on a public server (Vercel). It can't reach the visitor's own machine, so
+ * local addresses (localhost, 192.168.x…) always load directly there, even when Proxy is picked.
+ */
+export function resolveMode(mode: LoadMode, url: string, proxyAvailable: boolean, hosted = false): "proxy" | "direct" {
   if (!proxyAvailable) return "direct";
+  if (hosted && isLocal(url)) return "direct";
   if (mode === "auto") return isLocal(url) ? "direct" : "proxy";
   return mode;
 }

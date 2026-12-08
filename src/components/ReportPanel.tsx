@@ -20,7 +20,7 @@ export function ReportPanel() {
   const set = useStore((s) => s.set);
   const [copied, setCopied] = useState(false);
   const devices = allDevices(custom);
-  const mode = url ? resolveMode(loadMode, url, server.proxy) : null;
+  const mode = url ? resolveMode(loadMode, url, server.proxy, server.hosted) : null;
   const snippet = `<script src="${location.origin}/__rdt/inject.js"></script>`;
   const entries = Object.entries(reports).filter(([, r]) => r.ready || r.overflow);
   const meta = entries.find(([, r]) => r.meta)?.[1].meta;
